@@ -1,10 +1,10 @@
 module
-public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Analysis.Analytic.OfScalars
 public import Mathlib.Analysis.Analytic.Uniqueness
 public import Mathlib.Analysis.Calculus.DSlope
 public import Mathlib.Analysis.Calculus.Deriv.MeanValue
 public import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
+public import Mathlib.Analysis.Calculus.IteratedDeriv.Lemmas
 public import Mathlib.Analysis.Calculus.ParametricIntegral
 public import Mathlib.Analysis.Complex.CauchyIntegral
 public import Mathlib.Analysis.Complex.RealDeriv
@@ -12,23 +12,18 @@ public import Mathlib.Analysis.Normed.Ring.InfiniteSum
 public import Mathlib.Analysis.SpecialFunctions.Exponential
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Deriv
+public import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
+public import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
-public import Mathlib.Basic.Finite.Prod
 public import Mathlib.Data.Fintype.CardEmbedding
-public import Mathlib.Data.List.OfFn
-public import Mathlib.Data.Nat.ModEq
-public import Mathlib.Data.Set.Card
-public import Mathlib.Dynamics.PeriodicPts.Lemmas
-public import Mathlib.Logic.Equiv.Fin.Basic
-public import Mathlib.Logic.Equiv.Set
 public import Mathlib.MeasureTheory.Integral.Bochner.SumMeasure
 public import Mathlib.MeasureTheory.Integral.IntervalIntegral.Periodic
-public import Mathlib.SetTheory.Cardinal.Finite
 public import Mathlib.Tactic.FieldSimp
 public import Mathlib.Tactic.Linarith
 public import Mathlib.Tactic.Positivity
 public import Mathlib.Tactic.Ring
 public import Mathlib.Topology.ContinuousMap.Weierstrass
+public import Mathlib.Topology.Sequences
 @[expose] public section
 noncomputable section
 namespace Coupon
@@ -475,6 +470,25 @@ def multiplicity (k b : ℕ) : List ℕ → ℕ
   | [] => 0
   | a::xs => (if a=k then (if a=b then 2 else 1) else 0) + multiplicity k (a+b) xs
 end Coupon.DrawBridge
+namespace Coupon.Hit
+open Coupon.Words
+def allHit (G : List (List Nat)) (P : Nat → Prop) : Prop := ∀ g ∈ G, ∃ y ∈ g, P y
+def oneHit (N l d : Nat) := N^d - (N-l)^d
+def chunks (start : Nat) : Nat → List (List Nat)
+  | 0 => []
+  | 1 => []
+  | n+2 => [start,start+1] :: chunks (start+2) n
+def selected (start : Nat) : List Nat → List (List Nat)
+  | [] => []
+  | n::g => chunks start n ++ selected (start+n) g
+def residual (g : List Nat) (a r : Nat) := List.replicate a 1 ++ if r = 0 then g else r :: g
+end Coupon.Hit
+namespace Coupon.Impact.Girth
+open Lean.Grind
+variable {R : Type} [Lean.Grind.CommRing R]
+open Std
+variable [LE R] [LT R] [Std.LawfulOrderLT R] [Std.IsLinearOrder R] [Lean.Grind.OrderedRing R]
+end Coupon.Impact.Girth
 namespace Coupon.Diameter
 open ProbabilityBridge
 def admits (m : ℕ) (evenOnly : Bool) (n : ℕ) (g : List ℕ) : Prop := g.sum = n ∧ ∀ x ∈ g, m ≤ x ∧ (evenOnly = true → Even x)
@@ -597,11 +611,105 @@ open Unions Occupancy
 def covers {n : ℕ} (g : List ℕ) (w : List (Fin n)) : Prop := Words.covered (left g) (right g) (Words.seen (w.map Fin.val))
 variable {ι : Type*} {l : Filter ι} {L : ℝ}
 end Coupon.Window42
+namespace Coupon.Ends
+open OmissionLimit Real Filter
+open scoped Topology
+variable {ι : Type*} {l : Filter ι} {n d a b : ι → ℕ} {g : ι → List ℕ} {L : ℝ}
+open WordMoment Bonferroni Isolated Finset
+open scoped Classical
+end Coupon.Ends
 namespace Coupon.Diameter
 open Filter Real OmissionLimit ProbabilityBridge
 open scoped Topology Classical
 variable {g h : List ℕ} {m n : ℕ} {evenOnly : Bool}
 def deadline (x : ℝ) (n : ℕ) := ⌈(log n - log x) * n / 2⌉₊
+end Coupon.Diameter
+namespace Coupon.Strict
+open Diameter ProbabilityBridge DrawBridge
+variable {n r d : ℕ} {G H : List ℕ}
+end Coupon.Strict
+namespace Coupon.TailSign
+open Finset Real Filter TailKernel TailWindow
+def sequence (g : List ℕ) (m k d i : ℕ) := kernel g (k+2*i) (m-2*(k+2*i)) d
+end Coupon.TailSign
+namespace Coupon.TailSubsets
+open Finset Filter
+def choices (g : List ℕ) (j : ℕ) := (pairs g).countP (fun p => decide (p.2 = j))
+def diff (l r : List ℕ) (j : ℕ) := (choices l j:ℝ) - choices r j
+end Coupon.TailSubsets
+namespace Coupon.TailPair
+open Finset TailSubsets
+def fold (m : ℕ) (F : ℕ → ℂ) (j : ℕ) := (if 2*j ≤ m then F j else 0) + (if 2*j < m then F (m-j) else 0)
+def part (l r : List ℕ) (u v : ℂ) (i : ℕ) := (diff l r i:ℂ) * (u^(l.sum-i)*v^i)
+end Coupon.TailPair
+namespace Coupon.TailDifference
+open TailKernel TailSubsets TailPair Finset Unions Real Filter
+def good (g : List ℕ) (k : ℕ) := ∀ i ∈ g, k ≤ i ∧ i%2 = 0
+def sum (g l r : List ℕ) (k d : ℕ) := ∑ i ∈ Finset.range ((l.sum-2*k)/4+1), diff l r (k+2*i) * TailSign.sequence g l.sum k d i
+def value (g l r : List ℕ) (t : ℝ) :=
+  let y := exp t-1
+  Coupon.coverProduct y g * (Coupon.coverProduct y l - Coupon.coverProduct y r)
+end Coupon.TailDifference
+namespace Coupon.Subset42
+open Finset TailSubsets TailDifference TailKernel TailWords ProbabilityBridge Real
+def V (l : List ℕ) (z : ℝ) := (l.map (fun a => 1 + z^a)).prod
+def T (n d : ℕ) (g : List ℕ) (N j : ℕ) := kernel g j (N-2*j) d / (n:ℝ)^d
+def J (s i : ℕ) := s+2*(i+1)
+def remainder (g l : List ℕ) (n d s : ℕ) := ∑ i ∈ range ((l.sum-2*s)/4), (choices l (J s i):ℝ) * T n d g l.sum (J s i)
+def z (n d : ℕ) := exp (-(d:ℝ) / n)
+def cost (n d s M h : ℕ) := ((M:ℝ) * z n d ^ (s+2) + (h:ℝ)^2 * z n d ^ (2*s)) * exp ((n:ℝ) * z n d ^ s)
+def B (n d j : ℕ) := T n d [] n j
+def constant (s : ℕ) (L : ℝ) := L^((s+2)/2) * ((1+L^2) * exp L + (1+L))
+end Coupon.Subset42
+namespace Coupon.SubsetPriority
+open Filter Real TailDifference TailKernel OmissionLimit ProbabilityBridge Subset42
+open scoped Topology
+def traceB (n d s : ℕ) := ((d.factorial:ℝ) * (iteratedDeriv d (fun t : ℝ => (exp t - 1)^s * Coupon.cycle (exp t - 1) (n-2*s)) 0 / d.factorial)) / (n:ℝ)^d
+variable {ι : Type*} {f : Filter ι} {n d : ι → ℕ} {u : ℝ}
+def advantage (g l : List ℕ) (r d : ℕ) := probability (g++l) d - probability (g++[r,l.sum-r]) d
+def shape (g l : List ℕ) (n r s : ℕ) := (∀ a ∈ g, a=r) ∧ good l s ∧ n=g.sum+l.sum
+end Coupon.SubsetPriority
+section
+open Filter Set Topology
+namespace Coupon.MaxProfile
+noncomputable def q (j : ℕ) (x : ℝ) : ℝ := x ^ ((j : ℝ) / 2) * Real.exp (-x)
+noncomputable def s (r : ℕ) : ℝ := (r : ℝ) + 2
+noncomputable def u (r : ℕ) : ℝ := (3 * s r + Real.sqrt (s r * (s r + 16))) / 4
+noncomputable def profile (r : ℕ) (x : ℝ) : ℝ := q r x * (x / s r - 1)
+noncomputable def L (r : ℕ) : ℝ := profile r (u r)
+variable {j r : ℕ} {x : ℝ}
+variable {α : Type*} {l : Filter α} {v t : α → ℝ}
+end Coupon.MaxProfile
+end
+namespace Coupon.GapUniform
+open Filter Real Set OmissionLimit MaxProfile DrawBridge
+open scoped Topology
+variable {n d b : ℕ → ℕ} {g : ℕ → List ℕ}
+end Coupon.GapUniform
+namespace Coupon.SubsetTie
+open Filter Real ProbabilityBridge Subset42 SubsetPriority OmissionLimit
+open MaxProfile (q u L profile)
+open scoped Topology
+def order (r h : ℕ) := (r+2)*h+2*r
+def copies (r h : ℕ) := List.replicate h (r+2)
+def H (r h : ℕ) (two : Bool) := copies r h ++ if two then [r,r] else [2*r]
+def G (r h : ℕ) (two : Bool) := if two then [r,r,r,order r h-3*r] else [r,order r h-r]
+def D (r h : ℕ) (two : Bool) (d : ℕ) := probability (H r h two) d - probability (G r h two) d
+def peak (r h : ℕ) (two : Bool) := Diameter.P (H r h two) (G r h two)
+def window (r h d : ℕ) := exp (-center (order r h) d)
+def Band (n d j p : ℕ) (ε : ℝ) :=
+  ∀ g N, (∀ i ∈ g, 3 ≤ i) → n=g.sum+N → 2*j ≤ N →
+    |(n:ℝ)^p * T n d g N j - q j (exp (-center n d))| ≤ ε
+end Coupon.SubsetTie
+namespace Coupon.Diameter
+open DrawBridge OmissionLimit MaxProfile Real Filter ProbabilityBridge
+open scoped Topology
+def Uniform : Prop := ∀ (s : ℕ) {ε : ℝ}, 0 < ε →
+  ∃ N : ℕ, ∀ n ≥ N, ∀ (d b : ℕ) (g : List ℕ), s ≤ b → n = s+b+g.sum →
+    (∀ x ∈ g, 3 ≤ x) →
+    |(n:ℝ)^((s:ℝ)/2) * term n g s b d - q s (exp (-center n d))| < ε
+def Bounded : Prop := ∀ s : ℕ, ∃ C : ℝ, 0 < C ∧ ∃ N : ℕ, ∀ n ≥ N, ∀ (d a b : ℕ) (g : List ℕ), s ≤ a → a ≤ b → n = a+b+g.sum → (∀ x ∈ g, 3 ≤ x) → (n:ℝ)^((s:ℝ)/2) * term n g a b d ≤ C
+variable {m n : ℕ} {δ : ℝ}
 end Coupon.Diameter
 namespace Coupon.Diameter
 open Filter
@@ -609,127 +717,159 @@ open scoped Topology
 variable {m n : ℕ} {evenOnly : Bool}
 def pack (m n : ℕ) : List ℕ := (m + n%m) :: List.replicate (n/m-1) m
 end Coupon.Diameter
-namespace Coupon.Orbit
-open Function Isolated Unions
-variable {V : Type*} {m : ℕ}
-def advance (i : Fin m) : Fin m := ⟨(i.val+1) % m, Nat.mod_lt _ (Nat.zero_lt_of_lt i.isLt)⟩
-theorem extract [Finite V] (σ : Equiv.Perm V) (h : ∀ x, σ x ≠ x ∧ σ (σ x) ≠ x) (v : V) : ∃ m : ℕ, 3 ≤ m ∧ ∃ f : Fin m → V, Injective f ∧ ∀ i, σ (f i) = f (advance i) := by sorry
-theorem restrict_complement [Finite V] (σ : Equiv.Perm V) (s : Set V) (hs : ∀ x ∈ s, σ x ∈ s) : ∃ τ : Equiv.Perm ↥(sᶜ : Set V), ∀ x, (τ x).val = σ x.val := by sorry
-theorem prepend (σ : Equiv.Perm V) (f : Fin m → V) (hf : Injective f) (step : ∀ i, σ (f i) = f (advance i)) (g : List ℕ) (e : Fin g.sum ≃ ↥((Set.range f)ᶜ : Set V)) (tail : ∀ j, σ (e j).val = (e (after g j)).val) : ∃ t : Fin (m::g).sum ≃ V, ∀ i, σ (t i) = t (after (m::g) i) := by sorry
-theorem decomposition_aux (n : ℕ) : ∀ {W : Type*} [Fintype W], Fintype.card W ≤ n → ∀ (σ : Equiv.Perm W), (∀ x, σ x ≠ x ∧ σ (σ x) ≠ x) → ∃ (g : List ℕ) (e : Fin g.sum ≃ W), (∀ i ∈ g, 3 ≤ i) ∧ ∀ i, σ (e i) = e (after g i) := by sorry
-theorem decomposition [Finite V] (σ : Equiv.Perm V) (h : ∀ x, σ x ≠ x ∧ σ (σ x) ≠ x) : ∃ (g : List ℕ) (e : Fin g.sum ≃ V), (∀ i ∈ g, 3 ≤ i) ∧ ∀ i, σ (e i) = e (after g i) := by sorry
-end Coupon.Orbit
-namespace Coupon.Orbit
-open Function Isolated Unions
-theorem period_map {U V : Type*} {s : U → U} {t : V → V} (f : U → V) (hinj : Injective f) (hf : Semiconj f s t) (i : U) : minimalPeriod t (f i) = minimalPeriod s i := by sorry
-theorem advance_val {m : ℕ} (i : Fin m) (k : ℕ) : (advance^[k] i).val = (i.val + k) % m := by sorry
-theorem advance_period {m : ℕ} (i : Fin m) : minimalPeriod advance i = m := by sorry
-theorem head_period {m : ℕ} (g : List ℕ) (i : Fin m) : minimalPeriod (after (m::g)) (Fin.castAdd g.sum i) = m := by sorry
-theorem tail_period (m : ℕ) (g : List ℕ) (i : Fin g.sum) : minimalPeriod (after (m::g)) (Fin.natAdd m i) = minimalPeriod (after g) i := by sorry
-theorem points (g : List ℕ) (k : ℕ) : (∑ i : Fin g.sum, if minimalPeriod (after g) i = k then 1 else 0) = g.count k * k := by sorry
-theorem perm_of_period {g h : List ℕ} (hg : ∀ i ∈ g, 0 < i) (hh : ∀ i ∈ h, 0 < i) (f : Fin g.sum ≃ Fin h.sum) (hf : ∀ i, minimalPeriod (after h) (f i) = minimalPeriod (after g) i) : g.Perm h := by sorry
-theorem perm_of_conjugate {g h : List ℕ} (hg : ∀ i ∈ g, 0 < i) (hh : ∀ i ∈ h, 0 < i) (f : Fin g.sum ≃ Fin h.sum) (hf : ∀ i, f (after g i) = after h (f i)) : g.Perm h := by sorry
-theorem period_adjacent {U V : Type*} {s : U → U} {t : V → V} (f : U → V) (hi : Injective f) (ht : Injective t) (hs : ∀ i, s (s i) ≠ i) (hf : ∀ i, t (f i) = f (s i) ∨ t (f (s i)) = f i) (i : U) : minimalPeriod t (f i) = minimalPeriod s i := by sorry
-theorem perm_of_adjacent {g h : List ℕ} (hg : ∀ i ∈ g, 3 ≤ i) (hh : ∀ i ∈ h, 3 ≤ i) (f : Fin g.sum ≃ Fin h.sum) (hf : ∀ i, after h (f i) = f (after g i) ∨ after h (f (after g i)) = f i) : g.Perm h := by sorry
-end Coupon.Orbit
-namespace Coupon.Orbit
-open Function Isolated Unions
-theorem join_step (m : ℕ) (g : List ℕ) : Semiconj (finSumFinEquiv : Fin m ⊕ Fin g.sum ≃ Fin (m::g).sum) (Sum.map advance (after g)) (after (m::g)) := by sorry
-theorem split_step (m : ℕ) (g : List ℕ) : Semiconj (finSumFinEquiv : Fin m ⊕ Fin g.sum ≃ Fin (m::g).sum).symm (after (m::g)) (Sum.map advance (after g)) := by sorry
-def swap_first (a b : ℕ) (g : List ℕ) : Fin a ⊕ (Fin b ⊕ Fin g.sum) ≃ Fin b ⊕ (Fin a ⊕ Fin g.sum) := (Equiv.sumAssoc _ _ _).symm.trans ((Equiv.sumCongr (Equiv.sumComm _ _) (Equiv.refl _)).trans (Equiv.sumAssoc _ _ _))
-theorem swap_step (a b : ℕ) (g : List ℕ) : Semiconj (swap_first a b g) (Sum.map advance (Sum.map advance (after g))) (Sum.map advance (Sum.map advance (after g))) := by sorry
-theorem lift_step {A B : Type} {s : A → A} {t : B → B} (a : ℕ) (e : A ≃ B) (he : Semiconj e s t) : Semiconj (Equiv.sumCongr (Equiv.refl (Fin a)) e) (Sum.map advance s) (Sum.map advance t) := by sorry
-theorem conjugate_of_perm {g h : List ℕ} (p : g.Perm h) : ∃ e : Fin g.sum ≃ Fin h.sum, ∀ i, e (after g i) = after h (e i) := by sorry
-theorem incidence_step (g : List ℕ) (i j : Fin g.sum) : incident g i.val j ↔ j = i ∨ after g j = i := by sorry
-theorem relabel_of_perm {g h : List ℕ} {E V E' V' : Type*} {I : E → V → Prop} {J : E' → V' → Prop} (e : Fin g.sum ≃ E) (f : Fin g.sum ≃ V) (e' : Fin h.sum ≃ E') (f' : Fin h.sum ≃ V') (p : g.Perm h) (a : ∀ i j, I (e i) (f j) ↔ incident g i.val j) (b : ∀ i j, J (e' i) (f' j) ↔ incident h i.val j) : ∃ (u : E ≃ E') (v : V ≃ V'), ∀ i j, I i j ↔ J (u i) (v j) := by sorry
-end Coupon.Orbit
-namespace Coupon.Relabel
-open Unions Words
-open scoped Classical
-variable {V E : Type*} {I : E → V → Prop} {d n : ℕ}
-def full (incident : E → V → Prop) (w : Fin d → E) : Prop := ∀ v, ∃ t, incident (w t) v
-def favorable (incident : E → V → Prop) (d : ℕ) : ℕ := Nat.card {w : Fin d → E // full incident w}
-def P (incident : E → V → Prop) (d : ℕ) : ℝ := (favorable incident d : ℝ) / Nat.card (Fin d → E)
-def encode (e : Fin n ≃ E) (w : Fin d → E) := List.ofFn fun t => (e.symm (w t)).val
-theorem encode_mem (e : Fin n ≃ E) (w : Fin d → E) : encode e w ∈ words (List.range n) d := by sorry
-theorem encode_injective (e : Fin n ≃ E) : Function.Injective (encode (d := d) e) := by sorry
-theorem encode_onto (e : Fin n ≃ E) (x : List ℕ) (hx : x ∈ words (List.range n) d) : ∃ w : Fin d → E, encode e w = x := by sorry
-theorem transport (g : List ℕ) (f : Fin g.sum ≃ V) (e : Fin g.sum ≃ E) (h : ∀ i j : Fin g.sum, I (e i) (f j) ↔ incident g i.val j) (w : Fin d → E) : full I w ↔ covered (left g) (right g) (seen (encode e w)) := by sorry
-def accepted (g : List ℕ) (d : ℕ) := (words (List.range g.sum) d).filter fun x => decide (covered (left g) (right g) (seen x))
-theorem favorable_count (g : List ℕ) (f : Fin g.sum ≃ V) (e : Fin g.sum ≃ E) (h : ∀ i j : Fin g.sum, I (e i) (f j) ↔ incident g i.val j) (d : ℕ) : favorable I d = Unions.successes g d := by sorry
-theorem total (e : Fin n ≃ E) (d : ℕ) : Nat.card (Fin d → E) = n^d := by sorry
-theorem equal {incident : E → V → Prop} (g : List ℕ) (f : Fin g.sum ≃ V) (e : Fin g.sum ≃ E) (h : ∀ i j : Fin g.sum, incident (e i) (f j) ↔ Unions.incident g i.val j) (d : ℕ) : P incident d = ProbabilityBridge.probability g d := by sorry
-end Coupon.Relabel
-namespace Coupon.Sides
-open Function
-variable {X B : Type*}
-def pairs (f : X → B) : Prop := ∀ b, ∃ u v, u ≠ v ∧ ∀ x, f x = b ↔ x = u ∨ x = v
-theorem other_unique {f : X → B} (h : pairs f) (x : X) : ∃! y, f y = f x ∧ y ≠ x := by sorry
-def other {f : X → B} (h : pairs f) (x : X) : X := Classical.choose (other_unique h x)
-theorem same {f : X → B} (h : pairs f) (x : X) : f (other h x) = f x := by sorry
-theorem different {f : X → B} (h : pairs f) (x : X) : other h x ≠ x := by sorry
-theorem other_iff {f : X → B} (h : pairs f) (x y : X) : f y = f x ↔ y = x ∨ y = other h x := by sorry
-theorem twice {f : X → B} (h : pairs f) : Involutive (other h) := by sorry
-theorem transversal {f : X → B} (h : pairs f) {pick : X → Prop} (hp : ∀ x, pick (other h x) ↔ ¬ pick x) (b : B) : ∃! x, f x = b ∧ pick x := by sorry
-theorem no_reflection {a b : X → X} (ha : Involutive a) (hb : Involutive b) (na : ∀ x, a x ≠ x) (nb : ∀ x, b x ≠ x) (x : X) (k : ℕ) : (b ∘ a)^[k] x ≠ a x := by sorry
-def orbit (f : X → X) (x : X) : Set X := Set.range fun k : ℕ => f^[k] x
-theorem orbit_step [Finite X] {f : X → X} (hf : Injective f) (x : X) : orbit f (f x) = orbit f x := by sorry
-def select (s t : Set X) : Set X := Classical.choose (show ({s,t} : Set (Set X)).Nonempty from ⟨s,Set.mem_insert _ _⟩)
-theorem select_flip {s t : Set X} (h : s ≠ t) : select t s = t ↔ ¬ select s t = s := by sorry
-theorem orientation [Finite X] {a b : X → X} (ha : Involutive a) (hb : Involutive b) (na : ∀ x, a x ≠ x) (nb : ∀ x, b x ≠ x) : ∃ pick : X → Prop, (∀ x, pick (a x) ↔ ¬pick x) ∧ (∀ x, pick (b x) ↔ ¬pick x) := by sorry
-end Coupon.Sides
-namespace Coupon.Packets
-open Sides
-variable {V E : Type*} {I : E → V → Prop}
-structure Valid (I : E → V → Prop) : Prop where
-  packet : ∀ e, ∃ u v, u ≠ v ∧ ∀ w, I e w ↔ w = u ∨ w = v
-  coupon : ∀ v, ∃ e f, e ≠ f ∧ ∀ a, I a v ↔ a = e ∨ a = f
-  distinct : ∀ e f, (∀ v, I e v ↔ I f v) → e = f
-abbrev Inc (I : E → V → Prop) := {p : E × V // I p.1 p.2}
-def edge (x : Inc I) : E := x.val.1
-def vertex (x : Inc I) : V := x.val.2
-theorem inc_eq {x y : Inc I} (e : edge x = edge y) (v : vertex x = vertex y) : x = y := by sorry
-theorem edge_pairs (h : Valid I) : Sides.pairs (edge (I := I)) := by sorry
-theorem vertex_pairs (h : Valid I) : Sides.pairs (vertex (I := I)) := by sorry
-theorem endpoints (h : Valid I) (x : Inc I) (v : V) : I (edge x) v ↔ v = vertex x ∨ v = vertex (other (edge_pairs h) x) := by sorry
-theorem orient [Finite V] [Finite E] (h : Valid I) : ∃ (σ : Equiv.Perm V) (p : V ≃ E), (∀ v, σ v ≠ v ∧ σ (σ v) ≠ v) ∧ ∀ v w, I (p v) w ↔ w = v ∨ w = σ v := by sorry
-end Coupon.Packets
-namespace Coupon.Packets
-open Isolated Unions Diameter
-variable {V E : Type*} {I : E → V → Prop}
-def model (g : List ℕ) (i j : Fin g.sum) : Prop := incident g i.val j
-theorem model_adj (g : List ℕ) (i j : Fin g.sum) : model g i j ↔ j = i ∨ after g j = i := by sorry
-theorem model_valid (g : List ℕ) (hg : ∀ i ∈ g, 3 ≤ i) : Valid (model g) := by sorry
-theorem model_probability (g : List ℕ) : Relabel.P (model g) = ProbabilityBridge.probability g := by sorry
-def represents (I : E → V → Prop) (g : List ℕ) : Prop := ∃ (f : Fin g.sum ≃ V) (p : Fin g.sum ≃ E), ∀ i j, I (p i) (f j) ↔ model g i j
-theorem transfer {g : List ℕ} (h : represents I g) : Relabel.P I = ProbabilityBridge.probability g := by sorry
-theorem decompose [Finite V] [Finite E] (h : Valid I) : ∃ g : List ℕ, (∀ i ∈ g, 3 ≤ i) ∧ represents I g := by sorry
-theorem sizes {g : List ℕ} (h : represents I g) : Nat.card E = g.sum ∧ Nat.card V = g.sum := by sorry
-theorem all_draws [Finite V] [Finite E] (h : Valid I) : ∃ g, admits 3 false (Nat.card V) g ∧ Nat.card E = Nat.card V ∧ represents I g ∧ ∀ d, Relabel.P I d = ProbabilityBridge.probability g d := by sorry
-theorem marginal [Finite V] [Finite E] (h : Valid I) (v : V) : (Nat.card {e // I e v} : ℝ) / Nat.card E = 2 / (Nat.card V:ℝ) := by sorry
-theorem full_class (n : ℕ) (q : ℕ → ℝ) : (∃ I : Fin n → Fin n → Prop, Valid I ∧ q = Relabel.P I) ↔ ∃ g, admits 3 false n g ∧ q = ProbabilityBridge.probability g := by sorry
-theorem permitted_class (m n : ℕ) (evenOnly : Bool) (hm : 3 ≤ m) (q : ℕ → ℝ) : (∃ I : Fin n → Fin n → Prop, Valid I ∧ q = Relabel.P I ∧ ∃ g, represents I g ∧ ∀ i ∈ g, m ≤ i ∧ (evenOnly = true → Even i)) ↔ ∃ g, admits m evenOnly n g ∧ q = ProbabilityBridge.probability g := by sorry
-end Coupon.Packets
-namespace Coupon.Packets
-open Isolated Diameter
-variable {V E : Type*} {I : E → V → Prop} {g h : List ℕ}
-theorem adjacent (hg : ∀ i ∈ g, 3 ≤ i) (eg : represents I g) (eh : represents I h) : ∃ f : Fin g.sum ≃ Fin h.sum, ∀ i, after h (f i) = f (after g i) ∨ after h (f (after g i)) = f i := by sorry
-theorem unique (hg : ∀ i ∈ g, 3 ≤ i) (hh : ∀ i ∈ h, 3 ≤ i) (eg : represents I g) (eh : represents I h) : g.Perm h := by sorry
-theorem invariant (hg : ∀ i ∈ g, 3 ≤ i) (hh : ∀ i ∈ h, 3 ≤ i) (eg : represents I g) (eh : represents I h) : (∀ i, g.count i = h.count i) ∧ (∀ m evenOnly n, admits m evenOnly n g ↔ admits m evenOnly n h) := by sorry
-theorem relabel_iff {V' E' : Type*} {J : E' → V' → Prop} (hg : ∀ i ∈ g, 3 ≤ i) (hh : ∀ i ∈ h, 3 ≤ i) (eg : represents I g) (eh : represents J h) : (∃ (u : E ≃ E') (v : V ≃ V'), ∀ i j, I i j ↔ J (u i) (v j)) ↔ g.Perm h := by sorry
-end Coupon.Packets
-namespace Coupon.Packets
-open Diameter ProbabilityBridge Filter
+namespace Coupon.EvenGap
+open DrawBridge Diameter MaxProfile Real ProbabilityBridge OmissionLimit Filter
 open scoped Topology
-variable {m n : ℕ} {evenOnly : Bool}
-def allowed (m : ℕ) (evenOnly : Bool) {n : ℕ} (I : Fin n → Fin n → Prop) : Prop := Valid I ∧ ∃ g, represents I g ∧ ∀ i ∈ g, m ≤ i ∧ (evenOnly = true → Even i)
-theorem profile_sets (hm : 3 ≤ m) : {q | ∃ I : Fin n → Fin n → Prop, allowed m evenOnly I ∧ q = Relabel.P I} = {q | ∃ g, admits m evenOnly n g ∧ q = probability g} := by sorry
-theorem allowed_all (I : Fin n → Fin n → Prop) : allowed 3 false I ↔ Valid I := by sorry
-theorem D_packets (hm : 3 ≤ m) (n : ℕ) (evenOnly : Bool) : D m evenOnly n = sSup {x : ℝ | ∃ (I J : Fin n → Fin n → Prop) (d : ℕ), allowed m evenOnly I ∧ allowed m evenOnly J ∧ x = Relabel.P I d - Relabel.P J d} := by sorry
-def directed (p q : ℕ → ℝ) : ℝ := sSup {x : ℝ | ∃ d, x = p d - q d}
-def reversal (p q : ℕ → ℝ) : ℝ := min (directed p q) (directed q p)
-theorem R_packets (hm : 3 ≤ m) (n : ℕ) (evenOnly : Bool) : Rmax m evenOnly n = sSup {x : ℝ | ∃ I J : Fin n → Fin n → Prop, allowed m evenOnly I ∧ allowed m evenOnly J ∧ x = reversal (Relabel.P I) (Relabel.P J)} := by sorry
-def coefficients (m : ℕ) (evenOnly : Bool) (n : ℕ) : Set ℝ := {x | ∃ g h, admits m evenOnly n g ∧ admits m evenOnly n h ∧ x = (g.count m:ℝ)/n - (h.count m:ℝ)/n}
-theorem coefficient_max (hm : 0 < m) (hn : m ≤ n) (he : evenOnly = true → Even n) : IsGreatest (coefficients m evenOnly n) (sSup (coefficients m evenOnly n)) := by sorry
-theorem coefficient_limit {ι : Type*} {l : Filter ι} {order : ι → ℕ} (hm : 0 < m) (hp : evenOnly = true → Even m) (hn : Tendsto order l atTop) (he : ∀ᶠ i in l, evenOnly = true → Even (order i)) : Tendsto (fun i => sSup (coefficients m evenOnly (order i))) l (𝓝 (1 / (m:ℝ))) := by sorry
-end Coupon.Packets
+variable {r n d b : ℕ} {g h p xs ys : List ℕ}
+def good (r : ℕ) (xs : List ℕ) : Prop := ∀ i ∈ xs, r ≤ i ∧ Even i
+variable {X A B Q e : ℝ}
+def band (r n d : ℕ) (X A B Q e : ℝ) : Prop := ∀ (a b : ℕ) (z : List ℕ), r ≤ a → Even a → a ≤ b → n = a+b+z.sum → (∀ i ∈ z, 3 ≤ i) → (if a=r then A else 0) + (if a=r+2 then Q else 0) - e ≤ X * term n z a b d ∧ X * term n z a b d ≤ (if a=r then B else 0) + (if a=r+2 then Q else 0) + e
+def base (n d : ℕ) := exp (-center n d)
+def scale (r n : ℕ) := (n:ℝ)^((r:ℝ)/2)
+def delta (r : ℕ) (g h : List ℕ) : ℕ := g.count r - h.count r
+def signedNext (r : ℕ) (g h : List ℕ) : ℝ := (h.count (r+2) : ℝ) - (g.count (r+2) : ℝ)
+def value (r n d : ℕ) (g h : List ℕ) := scale r n * (probability h d - probability g d)
+def model (r n d : ℕ) (g h : List ℕ) (k : ℕ) := (signedNext r g h / n) * q (r+2) (base n d) - (k:ℝ) * q r (base n d)
+end Coupon.EvenGap
+namespace Coupon.EvenGap
+open Diameter MaxProfile Real ProbabilityBridge Filter
+open scoped Topology
+variable {r n : ℕ} {g h : List ℕ}
+variable {m d : ℕ → ℕ} {G H : ℕ → List ℕ}
+end Coupon.EvenGap
+namespace Coupon.EvenGap
+open Diameter MaxProfile Real ProbabilityBridge Filter OmissionLimit
+open scoped Topology
+variable {r : ℕ} {m d : ℕ → ℕ} {G H : ℕ → List ℕ}
+def near (r : ℕ) (m : ℕ → ℕ) (G H : ℕ → List ℕ) : Prop := (∀ᶠ i in atTop, (G i).count r = (H i).count r + 1) ∧ Tendsto (fun i => signedNext r (G i) (H i) / m i) atTop (𝓝 (1 / s r))
+end Coupon.EvenGap
+namespace Coupon.EvenGap
+open Diameter MaxProfile Real ProbabilityBridge Filter
+open scoped Topology
+variable {r n : ℕ} {g h : List ℕ}
+def U (r n : ℕ) := sSup {x : ℝ | ∃ g h, admits r true n g ∧ admits r true n h ∧ h.count r < g.count r ∧ x = P h g}
+def first (r n : ℕ) := [r,n-r]
+variable {m d : ℕ → ℕ} {G H : ℕ → List ℕ}
+end Coupon.EvenGap
+namespace Coupon.Packing
+open Diameter
+def reprOrder (r n h M : ℕ) : Prop := n = (r+2)*h + M ∧ M%2 = 0 ∧ (M=0 ∨ M=r ∨ (r+4 ≤ M ∧ M ≤ 2*r))
+def proposed (r n : ℕ) (G H : List ℕ) : Prop := ∃ h M, reprOrder r n h M ∧ G.Perm (if M=r then [r,r,n-2*r] else [r,n-r]) ∧ H.Perm (List.replicate h (r+2) ++ if M=0 then [] else [M])
+variable {r n h M k m : ℕ} {p l G H : List ℕ}
+theorem no_extra (hr : 4 ≤ r) (a : reprOrder r n h M) (b : reprOrder r n k m) : h ≤ k := by sorry
+theorem unique_order (hr : 4 ≤ r) (a : reprOrder r n h M) (b : reprOrder r n k m) : h=k ∧ M=m := by sorry
+theorem unique_pair {G' H' : List ℕ} (hr : 4 ≤ r) (a : proposed r n G H) (b : proposed r n G' H') : G.Perm G' ∧ H.Perm H' := by sorry
+theorem peel (hl : ∀ i ∈ l, r+2 ≤ i ∧ i%2=0) : ∃ t, l.Perm (List.replicate (l.count (r+2)) (r+2) ++ t) ∧ ∀ i ∈ t, r+4 ≤ i ∧ i%2=0 ∨ i=r+3 ∧ i%2=0 := by sorry
+theorem classify (hr : 4 ≤ r) (he : r%2=0) (hp : ∀ i ∈ p, i=r) (hl : ∀ i ∈ l, r+2 ≤ i ∧ i%2=0) (size : n=p.sum+l.sum) (small : n-(r+2)*l.count (r+2) ≤ 2*r) (hH : H.Perm (p++l)) (hG : G.Perm (p++[r,l.sum-r])) : proposed r n G H ∨ ∃ k, n=(r+2)*k+2*r ∧ G.Perm [r,r,r,n-3*r] ∧ H.Perm (List.replicate k (r+2) ++ [r,r]) := by sorry
+theorem table (k : ℕ) : proposed 4 (6*k) [4,6*k-4] (List.replicate k 6) ∧ (0 < k → proposed 4 (6*k+2) [4,6*k+2-4] (List.replicate (k-1) 6 ++ [8])) ∧ proposed 4 (6*k+4) [4,4,6*k+4-8] (List.replicate k 6 ++ [4]) := by sorry
+end Coupon.Packing
+namespace Coupon.Packing
+open Filter Real Diameter ProbabilityBridge SubsetPriority
+open scoped Topology
+variable {r n d : ℕ} {p l G H : List ℕ}
+theorem competitor (hr : 4 ≤ r) (he : r%2=0) (e : shape p l n r (r+2)) (large : 3 ≤ l.count (r+2)) : admits r true n (p++[r,l.sum-r]) ∧ admits r true n (p++l) ∧ (p++l).count r < (p++[r,l.sum-r]).count r := by sorry
+def optimalAt (r n d : ℕ) (G H : List ℕ) : Prop := admits r true n G ∧ admits r true n H ∧ H.count r < G.count r ∧ (∀ g h, admits r true n g → admits r true n h → h.count r < g.count r → P h g ≤ P H G) ∧ P H G = probability H d - probability G d
+theorem dense (hr : 4 ≤ r) (he : r%2=0) (hd : n ≤ d) (best : optimalAt r n d G H) (big : 3 ≤ H.count (r+2)) (improve : ∀ a b, shape a b n r (r+2) → 3 ≤ b.count (r+2) → 2*r < n-(r+2)*b.count (r+2) → ∃ a' b', shape a' b' n r (r+2) ∧ n-(r+2)*b'.count (r+2) ≤ 2*r ∧ b.count (r+2) < b'.count (r+2) ∧ advantage a b r d < advantage a' b' r d) : proposed r n G H ∨ ∃ k, n=(r+2)*k+2*r ∧ G.Perm [r,r,r,n-3*r] ∧ H.Perm (List.replicate k (r+2) ++ [r,r]) := by sorry
+theorem eventual_dense {m t : ℕ → ℕ} {A B : ℕ → List ℕ} {u : ℝ} (hr : 4 ≤ r) (he : r%2=0) (hm : Tendsto m atTop atTop) (hu : 0 < u) (hl : Tendsto (fun i => exp (-OmissionLimit.center (m i) (t i))) atTop (𝓝 u)) (hb : ∀ᶠ i in atTop, (m i)%2 = 0 ∧ m i ≤ t i ∧ 3 ≤ (B i).count (r+2) ∧ optimalAt r (m i) (t i) (A i) (B i)) : ∀ᶠ i in atTop, proposed r (m i) (A i) (B i) ∨ ∃ k, m i=(r+2)*k+2*r ∧ (A i).Perm [r,r,r,m i-3*r] ∧ (B i).Perm (List.replicate k (r+2) ++ [r,r]) := by sorry
+end Coupon.Packing
+namespace Coupon.Packing
+open Filter Real Diameter ProbabilityBridge EvenGap MaxProfile
+open scoped Topology
+variable {r n k : ℕ} {g h a b : List ℕ} {m d : ℕ → ℕ} {G H : ℕ → List ℕ}
+def wins (r n : ℕ) (g h : List ℕ) : Prop := admits r true n g ∧ admits r true n h ∧ h.count r ≤ g.count r ∧ Rmax r true n = R g h
+theorem peak_perm (hr : 4 ≤ r) (hg : admits r true n g) (hh : admits r true n h) (ga : g.Perm a) (hb : h.Perm b) : P g h = P a b := by sorry
+theorem ordinary_tie (he : r%2=0) (hk : 3*r ≤ SubsetTie.order r k) : admits r true (SubsetTie.order r k) (SubsetTie.H r k false) ∧ admits r true (SubsetTie.order r k) (SubsetTie.G r k false) := by sorry
+theorem exclude_tie (hr : 4 ≤ r) (he : r%2=0) : ∃ N, ∀ n ≥ N, ∀ g h, wins r n g h → ∀ k, n=(r+2)*k+2*r → g.Perm [r,r,r,n-3*r] → h.Perm (List.replicate k (r+2) ++ [r,r]) → False := by sorry
+theorem optimal_sequence (hr : 4 ≤ r) (he : Even r) (hm : Tendsto m atTop atTop) (hen : ∀ᶠ i in atTop, Even (m i)) (had : ∀ᶠ i in atTop, wins r (m i) (G i) (H i)) (hd : ∀ᶠ i in atTop, P (H i) (G i) = probability (H i) (d i) - probability (G i) (d i)) : (∀ᶠ i in atTop, proposed r (m i) (G i) (H i) ∧ P (H i) (G i) < P (G i) (H i)) ∧ Tendsto (fun i => OmissionLimit.center (m i) (d i)) atTop (𝓝 (-log (u r))) := by sorry
+theorem eventually_proposed (hr : 4 ≤ r) (he : Even r) : ∃ N, ∀ n ≥ N, Even n → ∀ g h, wins r n g h → proposed r n g h ∧ P h g < P g h := by sorry
+theorem exchange {u : ℝ} : u = R g h → u = R h g := by sorry
+theorem orient (hg : admits r true n g) (hh : admits r true n h) (eq : Rmax r true n = R g h) : wins r n g h ∨ wins r n h g := by sorry
+theorem transfer (hr : 4 ≤ r) (hw : wins r n g h) (p : g.Perm a) (q : h.Perm b) : wins r n a b := by sorry
+theorem unique_maximum (hr : 4 ≤ r) (he : Even r) : ∃ N, ∀ n ≥ N, Even n → (∃ g h, proposed r n g h) ∧ ∀ a b, (admits r true n a ∧ admits r true n b ∧ Rmax r true n = R a b) ↔ proposed r n a b ∨ proposed r n b a := by sorry
+end Coupon.Packing
+namespace Coupon.Four
+open Diameter ProbabilityBridge DrawBridge TailWords Real
+theorem local_identity (y : ℝ) (a j : ℕ) (ha : a%2=0) : Coupon.cycle y a * Coupon.cycle y (a+(j+4)) - Coupon.cycle y (a+2) * Coupon.cycle y (a+2+j) = y^(a+1)*Coupon.cycle y (j+3) + y^(a+2)*Coupon.cycle y (j+1) := by sorry
+theorem shift_counts (g : List ℕ) (a j d : ℕ) (hg : ∀ i ∈ g, 0 < i) (ha : 0 < a) (he : a%2=0) : (Unions.successes (g++[a,a+(j+4)]) d:ℝ) - Unions.successes (g++[a+2,a+2+j]) d = (Unions.successes (blocks g (a+1) (j+3)) d:ℝ) + Unions.successes (blocks g (a+2) (j+1)) d := by sorry
+theorem shift (g : List ℕ) (a j d : ℕ) (hg : ∀ i ∈ g, 0 < i) (ha : 0 < a) (he : a%2=0) : probability (g++[a+2,a+2+j]) d ≤ probability (g++[a,a+(j+4)]) d := by sorry
+theorem to_four (g : List ℕ) (a b d : ℕ) (hg : ∀ i ∈ g, 0 < i) (ha : 4 ≤ a) (he : a%2=0) (hb : a ≤ b) : probability (g++[a,b]) d ≤ probability (g++[4,a+b-4]) d := by sorry
+theorem signed_pair (g : List ℕ) (a b d : ℕ) (hg : ∀ i ∈ g, 0 < i) (ha : 0 < a) (hb : a ≤ b) : probability (g++[a,b]) d - probability (g++[a+b]) d = factor a b * term (g.sum+(a+b)) g a b d := by sorry
+theorem odd_merge (g : List ℕ) (a b d : ℕ) (hg : ∀ i ∈ g, 0 < i) (ha : 0 < a) (he : a%2 ≠ 0) (hb : a ≤ b) : probability (g++[a,b]) d ≤ probability (g++[a+b]) d := by sorry
+theorem split_four (g : List ℕ) (n d : ℕ) (hg : ∀ i ∈ g, 0 < i) (hn : 8 ≤ n) : probability (g++[n]) d ≤ probability (g++[4,n-4]) d := by sorry
+theorem reduce_pair (p x : List ℕ) (a b d : ℕ) (hp : ∀ i ∈ p, 0 < i) (hx : ∀ i ∈ x, 3 ≤ i) (ha : 3 ≤ a) (hb : 3 ≤ b) : probability (p++a::b::x) d ≤ probability (p++(a+b)::x) d ∨ (8 ≤ a+b ∧ probability (p++a::b::x) d ≤ probability (p++4::(a+b-4)::x) d) := by sorry
+theorem pack_step (n : ℕ) (hn : 4 ≤ n) : (4::pack 4 n).Perm (pack 4 (4+n)) := by sorry
+theorem pack_pos (n : ℕ) (hn : 4 ≤ n) : ∀ i ∈ pack 4 n, 0 < i := by sorry
+theorem common (d k : ℕ) (p g : List ℕ) (hp : ∀ i ∈ p, 0 < i) (hg : ∀ i ∈ g, 3 ≤ i) (hn : 4 ≤ g.sum) (hk : g.sum+g.length < k) : probability (p++g) d ≤ probability (p++pack 4 g.sum) d := by sorry
+theorem simultaneous (n : ℕ) (hn : 4 ≤ n) : admits 3 false n (pack 4 n) ∧ ∀ g, admits 3 false n g → ∀ d, probability g d ≤ probability (pack 4 n) d := by sorry
+end Coupon.Four
+namespace Coupon.Boundary
+open Filter Real Unions OmissionLimit ProbabilityBridge
+open scoped Classical Topology
+theorem term_eq_word_count (g : List ℕ) (a b n d : ℕ) (hn : 0 < n) (h : a ≤ b) (he : n = a+b+g.sum) : DrawBridge.term n g a b d = (successes (TailWords.blocks g a (b-a)) d : ℝ) / (n:ℝ)^d := by sorry
+theorem term_eq_coefficient (g : List ℕ) (a b n d : ℕ) (hg : ∀ i ∈ g, 0 < i) (hn : 0 < n) (h : a ≤ b) (he : n = a+b+g.sum) : DrawBridge.term n g a b d = TailKernel.kernel g a (b-a) d / (n:ℝ)^d := by sorry
+theorem term_cut (g : List ℕ) (a b n d : ℕ) (hg : ∀ i ∈ g, 0 < i) (hn : 0 < n) (h : a ≤ b) (he : n = a+b+g.sum) (hd : 2*d < n) : DrawBridge.term n g a b d = 0 := by sorry
+def T (n : ℕ) (S : List ℕ) (j d : ℕ) : ℝ := (d.factorial:ℝ) * (iteratedDeriv d (fun t : ℝ => (exp t-1)^j * coverProduct (exp t-1) S) 0 / d.factorial) / (n:ℝ)^d
+def short (S : List ℕ) := S.filter (fun x => decide (x < 3))
+def long (S : List ℕ) := S.filter (fun x => !(decide (x < 3)))
+def valid (n j : ℕ) (S : List ℕ) : Prop := n = 2*j+S.sum ∧ (∀ i ∈ S, 0 < i) ∧ (short S).length ≤ 1
+def alphabet (j : ℕ) (S : List ℕ) := List.replicate j 1 ++ S
+theorem alphabet_size (n j : ℕ) (S : List ℕ) (he : n = 2*j+S.sum) : (alphabet j S).sum = n-j := by sorry
+theorem direct (n j d : ℕ) (S : List ℕ) (hn : 0 < n) (h : valid n j S) : T n S j d = DrawBridge.term n S j j d := by sorry
+theorem kernelword (n j d : ℕ) (S : List ℕ) (hn : 0 < n) (h : valid n j S) : T n S j d = ((↑(n-j):ℝ)/n)^d * probability (alphabet j S) d := by sorry
+theorem word_count (n j d : ℕ) (S : List ℕ) (hn : 0 < n) (h : valid n j S) : T n S j d = (successes (alphabet j S) d : ℝ) / (n:ℝ)^d := by sorry
+theorem cutoff (n j d : ℕ) (S : List ℕ) (hn : 0 < n) (h : valid n j S) (hd : 2*d < n) : T n S j d = 0 := by sorry
+theorem decompose (n j : ℕ) (S : List ℕ) (h : valid n j S) : (short S).sum ≤ 2 ∧ S.Perm (TailTrace.rest (long S) (short S).sum) ∧ (∀ i ∈ long S, 3 ≤ i) ∧ n = j+(j+(short S).sum)+(long S).sum := by sorry
+theorem as_term (n j d : ℕ) (S : List ℕ) (hn : 0 < n) (h : valid n j S) : T n S j d = DrawBridge.term n (long S) j (j+(short S).sum) d := by sorry
+theorem from_term (g : List ℕ) (a b n : ℕ) (hg : ∀ i ∈ g, 3 ≤ i) (hn : 0 < n) (h : a ≤ b) (he : n = a+b+g.sum) : valid n a (TailTrace.rest g (b-a)) ∧ ∀ d, T n (TailTrace.rest g (b-a)) a d = DrawBridge.term n g a b d := by sorry
+theorem uniform (s : ℕ) {ε : ℝ} (he : 0 < ε) :
+    ∃ N : ℕ, ∀ n ≥ N, ∀ (d : ℕ) (S : List ℕ), valid n s S →
+      |(n:ℝ)^((s:ℝ)/2) * T n S s d - MaxProfile.q s (exp (-center n d))| < ε := by sorry
+theorem bounded (s : ℕ) : ∃ C : ℝ, 0 < C ∧ ∃ N : ℕ, ∀ n ≥ N, ∀ (d j : ℕ) (S : List ℕ), s ≤ j → valid n j S → (n:ℝ)^((s:ℝ)/2) * T n S j d ≤ C := by sorry
+def ignored : List ℕ → List ℕ
+  | [] => []
+  | a::g => (if a < 3 then List.range a else []) ++ (ignored g).map (a+·)
+theorem ignored_length (g : List ℕ) : (ignored g).length = (short g).sum := by sorry
+theorem ignored_mem (g : List ℕ) (i : ℕ) : i ∈ ignored g ↔ ∃ p a t, g = p ++ a::t ∧ a < 3 ∧ p.sum ≤ i ∧ i < p.sum+a := by sorry
+theorem ignored_lt (g : List ℕ) (i : ℕ) (hi : i ∈ ignored g) : i < g.sum := by sorry
+theorem ignored_size (n j : ℕ) (S : List ℕ) (h : valid n j S) : (ignored (alphabet j S)).length ≤ j+2 := by sorry
+open WordMoment Window42
+def relaxed {n : ℕ} (g : List ℕ) (w : List (Fin n)) : Prop := ∀ v : Fin g.sum, v.val ∉ ignored g → left g v ∈ w.map Fin.val ∨ right g v ∈ w.map Fin.val
+def loose (g : List ℕ) (n d : ℕ) : ℝ := ∑ w, weight n d w * (if relaxed g w.val then 1 else 0)
+theorem drop_tests (g : List ℕ) (m d : ℕ) (sz : g.sum = m) : 0 ≤ loose g m d - probability g d ∧ loose g m d - probability g d ≤ ((ignored g).length:ℝ) * miss m d 1 := by sorry
+theorem omission_error (n j d : ℕ) (S : List ℕ) (hn : 0 < n) (h : valid n j S) : 0 ≤ loose (alphabet j S) (n-j) d - probability (alphabet j S) d ∧ loose (alphabet j S) (n-j) d - probability (alphabet j S) d ≤ ((j:ℝ)+2) * (1-1/(↑(n-j):ℝ))^d := by sorry
+variable {ι : Type*} {l : Filter ι} {n d j : ι → ℕ} {S : ι → List ℕ}
+theorem omission_limit (s : ℕ) (hn : Tendsto n l atTop) (h : ∀ᶠ i in l, valid (n i) s (S i)) {L : ℝ} (hw : Tendsto (fun i => center (n i) (d i)) l (𝓝 L)) : Tendsto (fun i => loose (alphabet s (S i)) (n i-s) (d i) - probability (alphabet s (S i)) (d i)) l (𝓝 0) := by sorry
+theorem early (s : ℕ) (hn : Tendsto n l atTop) (h : ∀ᶠ i in l, s ≤ j i ∧ valid (n i) (j i) (S i)) (hw : Tendsto (fun i => exp (-center (n i) (d i))) l atTop) : Tendsto (fun i => (n i:ℝ)^((s:ℝ)/2) * T (n i) (S i) (j i) (d i)) l (𝓝 0) := by sorry
+theorem late {s : ℕ} (hs : 0 < s) (hn : Tendsto n l atTop) (h : ∀ᶠ i in l, s ≤ j i ∧ valid (n i) (j i) (S i)) (hw : Tendsto (fun i => exp (-center (n i) (d i))) l (𝓝 0)) : Tendsto (fun i => (n i:ℝ)^((s:ℝ)/2) * T (n i) (S i) (j i) (d i)) l (𝓝 0) := by sorry
+end Coupon.Boundary
+namespace Coupon.Coloring
+open Unions Isolated Diameter
+variable {g : List ℕ} {n : ℕ}
+def adjacent (g : List ℕ) (i j : Fin g.sum) : Prop := after g i = j ∨ after g j = i
+def bipartite (g : List ℕ) : Prop := ∃ c : Fin g.sum → Bool, ∀ i, c i ≠ c (after g i)
+def triangle (g : List ℕ) : Prop := ∃ x y z : Fin g.sum, x ≠ y ∧ y ≠ z ∧ z ≠ x ∧ adjacent g x y ∧ adjacent g y z ∧ adjacent g z x
+theorem adjacent_coloring (g : List ℕ) : bipartite g ↔ ∃ c : Fin g.sum → Bool, ∀ i j, adjacent g i j → c i ≠ c j := by sorry
+theorem alternating (c : ℕ → Bool) (h : ∀ i < (n::g).sum, c i ≠ c (following (n::g) i)) (i : ℕ) (hi : i < n) : c i = c 0 ↔ i % 2 = 0 := by sorry
+theorem coloring_forces_even (g : List ℕ) (c : ℕ → Bool) (h : ∀ i < g.sum, c i ≠ c (following g i)) : ∀ j ∈ g, Even j := by sorry
+theorem successor_parity (g : List ℕ) (he : ∀ j ∈ g, Even j) (i : ℕ) (hi : i < g.sum) : i % 2 ≠ following g i % 2 := by sorry
+theorem bipartite_iff (g : List ℕ) : bipartite g ↔ ∀ j ∈ g, Even j := by sorry
+theorem close_triangle {x y z : Fin g.sum} (xy : after g x = y) (yz : adjacent g y z) (zx : adjacent g z x) (hyz : y ≠ z) (hzx : z ≠ x) : after g (after g (after g x)) = x := by sorry
+def returns (g : List ℕ) : Prop := ∃ i < g.sum, following g i ≠ i ∧ following g (following g (following g i)) = i
+theorem triangle_iff_returns (g : List ℕ) : triangle g ↔ returns g := by sorry
+theorem head_return {i : ℕ} (hi : i < n) (hne : following (n::g) i ≠ i) (h : following (n::g) (following (n::g) (following (n::g) i)) = i) : n = 3 := by sorry
+theorem returns_iff (g : List ℕ) : returns g ↔ 3 ∈ g := by sorry
+theorem triangle_iff (g : List ℕ) : triangle g ↔ 3 ∈ g := by sorry
+theorem bipartite_class (n : ℕ) (g : List ℕ) : admits 3 false n g ∧ bipartite g ↔ admits 4 true n g := by sorry
+theorem triangle_free_class (n : ℕ) (g : List ℕ) : admits 3 false n g ∧ ¬triangle g ↔ admits 4 false n g := by sorry
+end Coupon.Coloring
+namespace Coupon.ContextTail
+open Real Filter ProbabilityBridge OmissionLimit
+open scoped Topology
+variable {g h : List ℕ} {n d : ℕ} {b η ε : ℝ}
+theorem density (hn : 15 ≤ n) (size : g.sum = n) (hg : ∀ i ∈ g, 3 ≤ i) (hd : (d:ℝ)/n ≤ b) : probability g d ≤ exp (-(n:ℝ) * exp (-4*b) / 5) := by sorry
+theorem larger (hn : 15 ≤ n) (sg : g.sum = n) (sh : h.sum = n) (hg : ∀ i ∈ g, 3 ≤ i) (hh : ∀ i ∈ h, 3 ≤ i) (hd : (d:ℝ)/n ≤ b) : max (probability g d) (probability h d) ≤ exp (-(n:ℝ)*exp (-4*b)/5) := by sorry
+theorem cdf (he : 0 < ε) : ∃ N : ℕ, ∀ n ≥ N, ∀ g : List ℕ, g.sum = n → (∀ i ∈ g, 3 ≤ i) → ∀ d : ℕ, |probability g d - exp (-exp (-center n d))| < ε := by sorry
+theorem concentration (hη : 0 < η) (he : 0 < ε) : ∃ N : ℕ, ∀ n ≥ N, ∀ g : List ℕ, g.sum = n → (∀ i ∈ g, 3 ≤ i) → ∀ d : ℕ, ((d:ℝ) ≤ (1-η)*((n:ℝ)*log n/2) → probability g d < ε) ∧ ((1+η)*((n:ℝ)*log n/2) ≤ d → 1-ε < probability g d) := by sorry
+theorem interval (hη : 0 < η) (hη' : η ≤ 1) (he : 0 < ε) : ∃ N : ℕ, ∀ n ≥ N, ∀ g : List ℕ, g.sum = n → (∀ i ∈ g, 3 ≤ i) → 1-ε < probability g ⌊(1+η)*((n:ℝ)*log n/2)⌋₊ - probability g ⌊(1-η)*((n:ℝ)*log n/2)⌋₊ := by sorry
+theorem interval_limit {ι : Type*} {l : Filter ι} {n : ι → ℕ} {G : ι → List ℕ} (hη : 0 < η) (hη' : η ≤ 1) (hn : Tendsto n l atTop) (hg : ∀ᶠ i in l, (G i).sum = n i ∧ ∀ x ∈ G i, 3 ≤ x) : Tendsto (fun i => probability (G i) ⌊(1+η)*((n i:ℝ)*log (n i)/2)⌋₊ - probability (G i) ⌊(1-η)*((n i:ℝ)*log (n i)/2)⌋₊) l (𝓝 1) := by sorry
+end Coupon.ContextTail
