@@ -2,11 +2,11 @@
 
 Jin Xu · [Preprint v3](https://doi.org/10.5281/zenodo.25793170) · [Proof repository](https://github.com/XenoAmess/coupon-reversals-v3-palomar) · MIT License
 
-Signed merge identities, their interpretation at integer deadlines, disjoint hitting estimates, packing and peak comparisons, with the analytic and counting lemmas used by these proofs.
+Additional Lean lemmas for the comparison of edge cover probabilities. Each target and its hypotheses are given in the independent statement file.
 
 The scope is limited to the declarations listed in theorems.json. Conditional estimates keep all displayed assumptions. This package alone does not establish the full asymptotic statements of the preprint.
 
-Run lake build with the pinned toolchain. The comparator selects 384 statements.
+Run lake build with the pinned toolchain. The comparator selects 51 statements.
 Theorems are indexed by their names in [theorems.json](theorems.json), with
 lines in the original sources, [Challenge](Challenge.lean) and [Solution](Solution.lean).
 Challenge contains placeholders only for those statements. Solution provides
